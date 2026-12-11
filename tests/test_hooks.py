@@ -163,7 +163,7 @@ def test_no_kill_ignores_other_tools():
     "git config alias.p 'push -f'", "git config core.hooksPath /dev/null --get",
     "GIT_CONFIG_PARAMETERS=\"'alias.p'='push -f'\" git p",
     # third review round: options between the flag and the script; eval joins its words
-    "bash -c -x 'git push -f'", "eval git push -f",
+    "bash -c -x 'git push -f'", "eval git push -f", "pwsh -Command git stash",
 ])
 def test_git_guard_refuses(command):
     assert decision(run_hook("git_guard.py", bash(command))) == "deny", command

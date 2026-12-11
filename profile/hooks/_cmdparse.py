@@ -137,7 +137,7 @@ def all_commands(line, depth=0):
                 break
             flag_at = next((j for j in range(i + 1, len(words)) if _is_command_flag(shell, words[j])), None)
             if flag_at is not None and flag_at + 1 < len(words):
-                if shell in CMD:
+                if shell in CMD or shell in POWERSHELLS:  # both join the rest into one command
                     found.extend(all_commands(" ".join(words[flag_at + 1:]), depth + 1))
                 else:  # every later word: `bash -c -x 'script'` puts the script after an option
                     for inner in words[flag_at + 1:]:
