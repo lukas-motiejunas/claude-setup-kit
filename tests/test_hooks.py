@@ -162,6 +162,8 @@ def test_no_kill_ignores_other_tools():
     'powershell -Com "git push --force"', "cmd /c git push -f", "git -c include.path=/tmp/x commit -m x",
     "git config alias.p 'push -f'", "git config core.hooksPath /dev/null --get",
     "GIT_CONFIG_PARAMETERS=\"'alias.p'='push -f'\" git p",
+    # third review round: options between the flag and the script; eval joins its words
+    "bash -c -x 'git push -f'", "eval git push -f",
 ])
 def test_git_guard_refuses(command):
     assert decision(run_hook("git_guard.py", bash(command))) == "deny", command

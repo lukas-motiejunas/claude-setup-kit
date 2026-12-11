@@ -70,6 +70,12 @@ chains (`&&`, `;`, pipes), nested shells (`bash -lc "..."`, `pwsh -Command "..."
 reviews were run on 2026-12-11; every gap they found that a hurried human or model could
 plausibly type got a fix and a test that was red before the fix.
 
+A third review round (same day) proposed attacker-grade routes: git config keys that run
+programs (`core.pager`, `core.sshCommand`, `diff.external`, `filter.*`), `GIT_CONFIG_GLOBAL` /
+`HOME` overrides, pager environment variables. **Declined on purpose** (ASSUMED): chasing
+those makes the hooks unreadable (vow 8) and still cannot close the script-file route. The two
+cheap parser fixes from that round (`bash -c -x 'script'`, `eval` joining its words) were taken.
+
 They stop **mistakes**: a habit, a copied command, a model on autopilot. They do **not** stop a
 determined attacker: anything that can write a script file and run it gets past any
 command-line reader. The other fences matter as much: the permission mode, worktrees, the

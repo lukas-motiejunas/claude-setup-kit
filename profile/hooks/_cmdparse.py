@@ -123,7 +123,7 @@ def _is_command_flag(shell, word):
 def all_commands(line, depth=0):
     """split_commands(line), plus the commands inside `bash -c "..."` / `bash -lc "..."`,
     `pwsh -Command "..."` (or -c), `cmd /c "..."` and `eval "..."`, recursively (3 levels).
-    The nested script is the word right AFTER the command flag. A guard that only read the
+    Every word after the command flag is read as a possible script. A guard that only read the
     outer line would miss `bash -lc "git push -f"`."""
     found = []
     for op, words in split_commands(line):
@@ -132,14 +132,16 @@ def all_commands(line, depth=0):
             continue
         for i, w in enumerate(words):
             shell = os.path.basename(w.replace("\\", "/")).lower()
-            if shell == "eval":
-                for inner in words[i + 1:]:
-                    found.extend(all_commands(inner, depth + 1))
+            if shell == "eval":  # eval joins its words, then runs the result
+                found.extend(all_commands(" ".join(words[i + 1:]), depth + 1))
                 break
             flag_at = next((j for j in range(i + 1, len(words)) if _is_command_flag(shell, words[j])), None)
             if flag_at is not None and flag_at + 1 < len(words):
-                found.extend(all_commands(" ".join(words[flag_at + 1:]) if shell in CMD
-                                          else words[flag_at + 1], depth + 1))
+                if shell in CMD:
+                    found.extend(all_commands(" ".join(words[flag_at + 1:]), depth + 1))
+                else:  # every later word: `bash -c -x 'script'` puts the script after an option
+                    for inner in words[flag_at + 1:]:
+                        found.extend(all_commands(inner, depth + 1))
                 break
     return found
 
