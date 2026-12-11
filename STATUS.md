@@ -17,8 +17,8 @@ Every claim below is checked against the CLI itself or marked unverified.
 | `uv run pytest -q` | Windows | **166 passed** (hooks 123, install 21, worker kit 11, token wrapper 11) |
 | same, hooks run by Python 3.8.10 (`HOOK_PYTHON=...Python38\python.exe`) | Windows | **123 passed** |
 | `uv run python tools/falsify.py` | Windows | control: the unmutated copy passes; **21 of 21 planted bugs caught** |
-| `uv run pytest -q` in a fresh clone in WSL `/tmp` | Linux | **165 passed** at commit 78271ba (the 166th test came after) |
-| `tools/falsify.py` | Linux | **21 of 21** caught |
+| `uv run pytest -q` in a fresh clone in WSL `/tmp` | Linux | **166 passed** at commit 3be918e (and 165 at 78271ba) |
+| `tools/falsify.py` | Linux | **21 of 21** caught (at 3be918e) |
 
 Tests never call the real CLI: a fixture puts fake `claude`, `gh` and `uv` first on PATH.
 
