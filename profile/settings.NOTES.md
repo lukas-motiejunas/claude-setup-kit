@@ -61,3 +61,16 @@ It does not write `python` or `python3`, because the name means different things
 the PC this kit was built on, `python` was 3.8 and `python3` may be the Microsoft Store stub.
 The hooks need Python 3.8 or newer and only the standard library. To change it, re-run
 `install.py --hook-python <path> --apply`.
+
+## What the guard hooks are, and are not
+
+`git_guard`, `no_kill_by_name` and `scrub_before_commit` read the command line, including
+chains (`&&`, `;`, pipes), nested shells (`bash -lc "..."`, `pwsh -Command "..."`, `cmd /c`,
+`eval`), git's abbreviated options and its config-injection routes. Two automated security
+reviews were run on 2026-12-11; every gap they found that a hurried human or model could
+plausibly type got a fix and a test that was red before the fix.
+
+They stop **mistakes**: a habit, a copied command, a model on autopilot. They do **not** stop a
+determined attacker: anything that can write a script file and run it gets past any
+command-line reader. The other fences matter as much: the permission mode, worktrees, the
+written fence in each brief, and which keys and accounts a session can reach at all.

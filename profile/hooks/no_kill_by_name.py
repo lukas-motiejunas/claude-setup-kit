@@ -29,12 +29,13 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _cmdparse import all_commands  # noqa: E402
+from _cmdparse import all_commands, git_calls  # noqa: E402
 
 PATTERN_KILLERS = {"pkill", "killall", "pkill.exe", "killall.exe"}
 # Programs that only TALK about other words: `grep killall notes.md` is innocent.
-TALKERS = {"git", "grep", "egrep", "fgrep", "rg", "echo", "printf", "man", "which", "type", "apropos",
+TALKERS = {"grep", "egrep", "fgrep", "rg", "echo", "printf", "man", "which", "type", "apropos",
            "findstr", "select-string", "sls", "get-help", "write-output", "write-host", "cat"}
+GIT_TALKS = {"log", "grep", "show", "diff", "blame", "status"}
 
 BY_NAME = [
     re.compile(r"\btaskkill\b[^|;&\n]*\s(?:/|//|-)im\b", re.IGNORECASE),
@@ -70,7 +71,13 @@ def refuses(command):
     for _op, words in all_commands(command):
         if first_program(words) in TALKERS:
             continue
-        if any(os.path.basename(w.replace("\\", "/")).lower() in PATTERN_KILLERS for w in words):
+        calls = git_calls(words)  # git only talks in log/grep/show/diff; elsewhere it can run things
+        if calls and first_program(words) in ("git", "git.exe") \
+                and all(sub in GIT_TALKS and not opts for sub, _a, opts in calls):
+            continue
+        # also inside VAR=value / --opt=value words: `git -c core.sshCommand='pkill x' fetch`
+        tokens = [t for w in words for t in re.split(r"[=\s]+", w) if t]
+        if any(os.path.basename(t.replace("\\", "/")).lower() in PATTERN_KILLERS for t in tokens):
             return True
     return any(rx.search(command) for rx in BY_NAME)
 

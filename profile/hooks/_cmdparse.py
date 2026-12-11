@@ -104,26 +104,42 @@ def split_commands(line):
     return commands
 
 
-SHELLS = {"sh", "bash", "zsh", "dash", "ksh", "pwsh", "powershell", "cmd", "sh.exe", "bash.exe",
-          "pwsh.exe", "powershell.exe", "cmd.exe"}
-SHELL_COMMAND_FLAGS = {"-c", "-command", "/c", "/k", "-encodedcommand"}
+POSIX_SHELLS = {"sh", "bash", "zsh", "dash", "ksh", "sh.exe", "bash.exe", "zsh.exe"}
+POWERSHELLS = {"pwsh", "powershell", "pwsh.exe", "powershell.exe"}
+CMD = {"cmd", "cmd.exe"}
+
+
+def _is_command_flag(shell, word):
+    w = word.lower()
+    if shell in POSIX_SHELLS:  # -c, or a cluster holding c: -lc, -ec, -xc
+        return w.startswith("-") and not w.startswith("--") and "c" in w[1:] and w[1:].isalpha()
+    if shell in POWERSHELLS:   # -Command and any abbreviation of it (-c, -com, -comm, ...)
+        return len(w) >= 2 and w.startswith("-") and "-command".startswith(w)
+    if shell in CMD:
+        return w in ("/c", "/k")
+    return False
 
 
 def all_commands(line, depth=0):
-    """split_commands(line), plus the commands inside `bash -c "..."`, `pwsh -Command "..."`,
-    `cmd /c "..."` and `eval "..."`, recursively (3 levels). A guard that only read the outer
-    line would miss `bash -c "git push -f"`."""
+    """split_commands(line), plus the commands inside `bash -c "..."` / `bash -lc "..."`,
+    `pwsh -Command "..."` (or -c), `cmd /c "..."` and `eval "..."`, recursively (3 levels).
+    The nested script is the word right AFTER the command flag. A guard that only read the
+    outer line would miss `bash -lc "git push -f"`."""
     found = []
     for op, words in split_commands(line):
         found.append((op, words))
         if depth >= 3:
             continue
-        for i, w in enumerate(words[:-1]):
-            base = os.path.basename(w.replace("\\", "/")).lower()
-            if base == "eval" or (base in SHELLS and any(
-                    x.lower() in SHELL_COMMAND_FLAGS for x in words[i + 1:i + 3])):
-                inner = words[-1]
-                found.extend(all_commands(inner, depth + 1))
+        for i, w in enumerate(words):
+            shell = os.path.basename(w.replace("\\", "/")).lower()
+            if shell == "eval":
+                for inner in words[i + 1:]:
+                    found.extend(all_commands(inner, depth + 1))
+                break
+            flag_at = next((j for j in range(i + 1, len(words)) if _is_command_flag(shell, words[j])), None)
+            if flag_at is not None and flag_at + 1 < len(words):
+                found.extend(all_commands(" ".join(words[flag_at + 1:]) if shell in CMD
+                                          else words[flag_at + 1], depth + 1))
                 break
     return found
 

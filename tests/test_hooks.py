@@ -122,6 +122,7 @@ def test_reminder_warns_about_an_api_key_only_when_set(tmp_path):
     "Stop-Process -Name python", "Get-Process python | Stop-Process", "ps node | kill",
     "wmic process where name='python.exe' delete", "pgrep -f vite | xargs kill", "kill $(pgrep node)",
     "cd x && pkill python", "sudo -u root pkill node", "timeout 5 killall node", "bash -c 'pkill -f server'",
+    "git -c core.sshCommand='pkill x' fetch", "bash -lc 'killall node'",
 ])
 def test_no_kill_refuses_by_name(command):
     tool = "PowerShell" if "Process" in command else "Bash"
@@ -156,6 +157,11 @@ def test_no_kill_ignores_other_tools():
     "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null git commit -m x",
     "git config core.hooksPath /dev/null", "git -c alias.p='push -f' p", "bash -c 'git push -f'",
     'pwsh -Command "git stash"', "eval 'git stash pop'", "git diff --output=/tmp/x", "git log --ext-diff -p",
+    # second review round
+    "bash -lc 'git push -f'", "wsl.exe -d Ubuntu -u me -e bash -lc 'cd x && git stash'", "pwsh -c 'git stash'",
+    'powershell -Com "git push --force"', "cmd /c git push -f", "git -c include.path=/tmp/x commit -m x",
+    "git config alias.p 'push -f'", "git config core.hooksPath /dev/null --get",
+    "GIT_CONFIG_PARAMETERS=\"'alias.p'='push -f'\" git p",
 ])
 def test_git_guard_refuses(command):
     assert decision(run_hook("git_guard.py", bash(command))) == "deny", command
@@ -165,7 +171,8 @@ def test_git_guard_refuses(command):
     "git stash list", "git stash show -p", "git push origin main", "git push -u origin feature",
     "git commit -m 'never use --force or git stash'", "git commit -am 'x'", "git status",
     "git log --grep stash", "echo push -f", "git config --get core.hooksPath", "git push --follow-tags",
-    "git diff --stat", "git log --oneline -5", "bash -c 'git status'",
+    "git diff --stat", "git log --oneline -5", "bash -c 'git status'", "git config --list",
+    "bash -lc 'git status --short'", "git config user.name 'A Person'",
 ])
 def test_git_guard_allows(command):
     assert decision(run_hook("git_guard.py", bash(command))) is None, command
@@ -208,8 +215,17 @@ def test_scrub_gate_powershell_if_block(tmp_path):
     assert decision(run_hook("scrub_before_commit.py", ok)) is None
     assert decision(run_hook("scrub_before_commit.py", ok2)) is None
     for bad in ("scrub check; git commit -m x", "scrub check; if ($wat) { git commit -m x }",
-                "echo $? scrub check; if ($?) { git commit -m x }"):
+                "echo $? scrub check; if ($?) { git commit -m x }",
+                "scrub check; if ($?) { echo ok } else { git commit -m x }",
+                "scrub check; if ($?) { echo ok }; git commit -m x"):
         assert decision(run_hook("scrub_before_commit.py", bash(bad, cwd=repo, tool="PowerShell"))) == "deny", bad
+
+
+def test_scrub_gate_reads_only_leading_assignments(tmp_path):
+    """A GIT_DIR=... word inside a commit message must not move the gate to another folder."""
+    repo = scrub_repo(tmp_path)
+    out = run_hook("scrub_before_commit.py", bash("git commit -m GIT_DIR=/tmp/nowhere", cwd=repo))
+    assert decision(out) == "deny"
 
 
 def test_scrub_gate_ignores_repos_without_scrub_toml(tmp_path):

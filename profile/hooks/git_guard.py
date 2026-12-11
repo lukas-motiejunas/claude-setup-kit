@@ -46,6 +46,11 @@ from _cmdparse import all_commands, git_calls  # noqa: E402
 READ_ONLY_STASH = {"list", "show"}
 FORCE_OPTIONS = ("--force", "--force-with-lease", "--force-if-includes")
 HOOKS_PATH = re.compile(r"core\.hookspath", re.IGNORECASE)
+# config keys that can hide anything: an alias runs any command, an include pulls in any config
+SNEAKY_KEY = re.compile(r"^\s*'?(alias\.|include\.|includeif\.)", re.IGNORECASE)
+SNEAKY_REASON = ("Setting alias.* or include.* on the fly (-c, --config-env, GIT_CONFIG_*) is refused: "
+                 "it can hide any command or switch hooks off. Run the real command instead.")
+CONFIG_READS = {"get", "--get", "--get-all", "--get-regexp", "--list", "-l", "list"}
 
 HOOKS_REASON = ("Setting core.hooksPath switches the repo's hooks off. The hooks (scrub, publish "
                 "check) are the fence. Run the command without it.")
@@ -71,8 +76,11 @@ def env_reason(words):
         if "=" not in w or w.startswith("-"):
             continue
         name, value = w.split("=", 1)
-        if name.upper().startswith("GIT_CONFIG") and HOOKS_PATH.search(value):
-            return HOOKS_REASON
+        if name.upper().startswith("GIT_CONFIG"):
+            if HOOKS_PATH.search(value):
+                return HOOKS_REASON
+            if SNEAKY_KEY.search(value) or "'alias." in value.lower() or "'include" in value.lower():
+                return SNEAKY_REASON
     return None
 
 
@@ -81,12 +89,14 @@ def problem_in_call(sub, args, opts):
     for key, value in opts:
         if key in ("-c", "--config-env") and HOOKS_PATH.search(value):
             return HOOKS_REASON
-        if key == "-c" and value.lower().startswith("alias."):
-            return ("Defining a git alias on the fly (-c alias.x=...) is refused: it can hide any "
-                    "command. Run the real command instead.")
-    if sub == "config" and any(HOOKS_PATH.search(a) for a in args) \
-            and not any(a in ("--get", "--get-all", "--list", "-l", "get") for a in args):
-        return HOOKS_REASON
+        if key in ("-c", "--config-env") and SNEAKY_KEY.search(value):
+            return SNEAKY_REASON
+    if sub == "config" and args and args[0].lower() not in CONFIG_READS:
+        # a write (or anything not clearly a read up front) that names a dangerous key
+        if any(HOOKS_PATH.search(a) for a in args):
+            return HOOKS_REASON
+        if any(SNEAKY_KEY.search(a) for a in args):
+            return SNEAKY_REASON
     if any(long_option_prefix(a, "--no-verify", 6) for a in args) \
             or (sub == "commit" and any(short_cluster_has(a, "n") for a in args)):
         return NO_VERIFY_REASON

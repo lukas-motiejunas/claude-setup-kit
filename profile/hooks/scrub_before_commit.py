@@ -71,12 +71,33 @@ def is_scrub_check(words):
         and rest[1].lower() == "check"
 
 
+def leading_assignments(words):
+    """VAR=value words before the program (after an optional `env`); stops at the first other word."""
+    out = []
+    for w in words:
+        if w == "env":
+            continue
+        if "=" in w and not w.startswith("-"):
+            out.append(w)
+            continue
+        break
+    return out
+
+
 def guarded_powershell(words):
-    """Exactly `if ($?) { ... }` or `if ($LASTEXITCODE -eq 0) { ... }`."""
+    """Exactly `if ($?) { git commit ... }` or `if ($LASTEXITCODE -eq 0) { ... }`, with the commit
+    inside that first block and no else/elseif branch."""
     low = [w.lower() for w in words]
     if low[:3] == ["if", "($?)", "{"]:
-        return True
-    return low[:5] == ["if", "($lastexitcode", "-eq", "0)", "{"]
+        body = 3
+    elif low[:5] == ["if", "($lastexitcode", "-eq", "0)", "{"]:
+        body = 5
+    else:
+        return False
+    if "else" in low or "elseif" in low or "}" not in low[body:]:
+        return False
+    inside = low[body:body + low[body:].index("}")]
+    return any(w in ("git", "git.exe") for w in inside)
 
 
 def check(command, cwd, tool):
@@ -91,7 +112,7 @@ def check(command, cwd, tool):
             if sub != "commit":
                 continue
             target = where
-            for word in words:  # GIT_DIR=... / GIT_WORK_TREE=... prefixes
+            for word in leading_assignments(words):  # GIT_DIR=... / GIT_WORK_TREE=... prefixes
                 if word.startswith("GIT_WORK_TREE="):
                     target = os.path.join(where, word.split("=", 1)[1])
                 elif word.startswith("GIT_DIR="):
