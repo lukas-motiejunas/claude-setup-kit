@@ -18,6 +18,11 @@ and a test proves it. (Including the tests: `tools/falsify.py` plants bugs to ch
 | `docs/proof/` | Screenshots from the proof runs |
 | `STATUS.md` | What is proven, what is unverified, what is not built |
 
+**Status:** proven on one Windows 10 PC (Claude Code 2.1.345) and in WSL Ubuntu 24.04
+(2.1.332): 166 tests pass, and `tools/falsify.py` catches 21 of 21 planted bugs. Some steps can
+only be checked by hand in an interactive session; [STATUS.md](STATUS.md) lists them.
+Licence: MIT.
+
 `<config dir>` below means `%USERPROFILE%\.claude` (Windows) or `~/.claude` (Linux), unless you
 moved it with the `CLAUDE_CONFIG_DIR` environment variable.
 
@@ -63,7 +68,7 @@ session-start hook warns in every session.
 ### 3. Get the kit and prove it on this machine
 
 ```powershell
-git clone <where you keep it> C:\code\setup-kit      # or copy the folder
+git clone https://github.com/lukas-motiejunas/claude-setup-kit.git C:\code\setup-kit
 cd C:\code\setup-kit
 uv run pytest -q
 ```
@@ -247,8 +252,10 @@ fine: `claude doctor` shows when managed settings apply.
 
 ## What each piece does and why
 
-The "why" in depth is in the course: `../learning/` beside this kit in the original folder
-(ASSUMED layout; if it's elsewhere on your PC, the file names are the same).
+The "why" in depth is in the author's course, `../learning/`, which sits beside this kit in the
+original folder. **The course is not part of this repository and is not published**, so the
+`../learning/` links below do not open on GitHub; the file names are kept so they work in a
+local copy that has the course beside it.
 
 | Piece | What it does | Why (course) |
 |---|---|---|
@@ -291,3 +298,9 @@ Windows 10 (and 2.1.332 in WSL Ubuntu 24.04): `claude --help`, the CLI's own val
 `claude doctor`, and real runs. The network was limited to PyPI during the build, so the web
 docs were not read. Anything that could not be checked is marked `(unverified)`.
 `STATUS.md` has the evidence, the costs and the open items.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE). The kit installs and calls other tools (Claude Code, uv, gh, git,
+the plugins in `profile/plugins.md`, scrub); each keeps its own licence and none of them is
+copied into this repository.
