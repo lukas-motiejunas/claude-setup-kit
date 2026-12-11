@@ -1,43 +1,62 @@
 """Git guard: a Claude Code PreToolUse hook on the Bash and PowerShell tools.
 
 What it promises:
-    Refuses, wherever it appears in a command line (after cd, after &&, inside a chain):
+    Refuses, wherever it appears in a command line (after cd, inside && chains, inside
+    `bash -c "..."` / `pwsh -Command "..."`), with the reason and what to do instead:
       - git stash (every form except the read-only `stash list` / `stash show`)
       - a force push: --force, -f (alone or in a cluster like -uf), --force-with-lease,
-        --force-if-includes, or a +refspec
-      - skipping git hooks: --no-verify on any git command, `git commit -n`, and
-        `git -c core.hooksPath=...`
-    and says why, plus what to do instead.
+        --force-if-includes, any unambiguous abbreviation of those (git accepts `--forc`),
+        or a +refspec
+      - skipping git hooks: --no-verify or its abbreviations on any git command, `commit -n`,
+        core.hooksPath set by `-c`, `--config-env`, GIT_CONFIG_KEY_n / GIT_CONFIG_PARAMETERS,
+        or `git config core.hooksPath ...`
+      - `-c alias.*=...` (an alias defined on the fly can hide any of the above)
+      - `git diff/log/show --output=...` and `--ext-diff`: the settings auto-allow
+        diff/log/show as read-only, and these two make them write files or run programs.
 
 What it leaves alone:
-    Every other git command and every other tool.
+    Every other git command, and every other tool.
 
-Why each rule exists (the incidents are in learning/extras/scars/scars.md):
+Why each rule exists (incidents in learning/extras/scars/scars.md):
     - stash: the stash list lives in the shared .git, so every worktree sees every chat's
       stashes. A failed stash then a pop applied another chat's stash (Dec 2026, scar 10).
-    - force push: it rewrites what others may have pulled; the human does it, by hand.
-    - --no-verify: the hooks (scrub, publish check) are the fence; skipping them is jumping it.
+    - force push: it rewrites history others may have; the human does it, by hand.
+    - hook skipping: the hooks (scrub, publish check) are the fence; skipping them jumps it.
 
-Layering:
-    settings.json also has permissions.deny rules for the plain prefix forms
-    (`git stash *`, `git push --force *`, ...). Prefix rules miss `git push origin main -f`
-    and chains; this hook catches those. Both layers on purpose.
+Layering and the axiom:
+    settings.json also denies the plain prefix forms (`git stash *`, `git push --force *`).
+    Prefix rules miss `git push origin main -f` and chains; this hook catches those. Like
+    every command-line reader, it stops mistakes, not a determined attacker (see _cmdparse).
 
 Rulebook (checked against Claude Code 2.1.345 on 2026-12-11, see STATUS.md):
     stdin JSON has "tool_name" and "tool_input"."command". Refusal = permissionDecision
-    "deny" JSON on stdout, exit 0. Command splitting: see _cmdparse.py (POSIX quoting).
+    "deny" JSON on stdout, exit 0. Git accepts any unambiguous prefix of a long option.
 
 Standard library only. Works on Python 3.8+.
 """
 
 import json
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _cmdparse import git_calls, split_commands  # noqa: E402
+from _cmdparse import all_commands, git_calls  # noqa: E402
 
 READ_ONLY_STASH = {"list", "show"}
+FORCE_OPTIONS = ("--force", "--force-with-lease", "--force-if-includes")
+HOOKS_PATH = re.compile(r"core\.hookspath", re.IGNORECASE)
+
+HOOKS_REASON = ("Setting core.hooksPath switches the repo's hooks off. The hooks (scrub, publish "
+                "check) are the fence. Run the command without it.")
+NO_VERIFY_REASON = ("Skipping git hooks (--no-verify, commit -n) is refused. If a hook fails, read "
+                    "what it says and fix the cause; if the hook itself is wrong, tell the user.")
+
+
+def long_option_prefix(arg, full, minimum):
+    """True when arg (before any '=') is an abbreviation of `full` that git would accept."""
+    name = arg.split("=", 1)[0]
+    return len(name) >= minimum and full.startswith(name)
 
 
 def short_cluster_has(word, letter):
@@ -46,24 +65,31 @@ def short_cluster_has(word, letter):
         and word[1:].isalpha() and letter in word[1:]
 
 
-def problem(words):
-    """Return a refusal reason for one simple command, or None."""
-    for sub, args, opts in git_calls(words):
-        reason = problem_in_call(sub, args, opts)
-        if reason:
-            return reason
+def env_reason(words):
+    """GIT_CONFIG_* assignments in the command that set core.hooksPath."""
+    for w in words:
+        if "=" not in w or w.startswith("-"):
+            continue
+        name, value = w.split("=", 1)
+        if name.upper().startswith("GIT_CONFIG") and HOOKS_PATH.search(value):
+            return HOOKS_REASON
     return None
 
 
 def problem_in_call(sub, args, opts):
     """Return a refusal reason for one git call, or None."""
     for key, value in opts:
-        if key == "-c" and value.lower().startswith("core.hookspath"):
-            return ("`git -c core.hooksPath=...` switches the repo's hooks off for that command. "
-                    "The hooks (scrub, publish check) are the fence. Run the command without it.")
-    if "--no-verify" in args or (sub == "commit" and any(short_cluster_has(a, "n") for a in args)):
-        return ("Skipping git hooks (--no-verify, commit -n) is refused. If a hook fails, read "
-                "what it says and fix the cause; if the hook itself is wrong, say so to the user.")
+        if key in ("-c", "--config-env") and HOOKS_PATH.search(value):
+            return HOOKS_REASON
+        if key == "-c" and value.lower().startswith("alias."):
+            return ("Defining a git alias on the fly (-c alias.x=...) is refused: it can hide any "
+                    "command. Run the real command instead.")
+    if sub == "config" and any(HOOKS_PATH.search(a) for a in args) \
+            and not any(a in ("--get", "--get-all", "--list", "-l", "get") for a in args):
+        return HOOKS_REASON
+    if any(long_option_prefix(a, "--no-verify", 6) for a in args) \
+            or (sub == "commit" and any(short_cluster_has(a, "n") for a in args)):
+        return NO_VERIFY_REASON
     if sub == "stash":
         action = args[0].lower() if args and not args[0].startswith("-") else "push"
         if action in READ_ONLY_STASH:
@@ -73,13 +99,31 @@ def problem_in_call(sub, args, opts):
                 "or copy the file; to see the old version use `git show HEAD:<path>`.")
     if sub == "push":
         forced = any(
-            a in ("--force", "--force-if-includes") or a.startswith("--force-with-lease")
+            any(long_option_prefix(a, full, 5) for full in FORCE_OPTIONS)
             or short_cluster_has(a, "f") or (a.startswith("+") and len(a) > 1)
             for a in args
         )
         if forced:
             return ("A force push is refused: it rewrites history others may have. If history "
                     "really must be rewritten, stop and hand the exact command to the user to run.")
+    if sub in ("diff", "log", "show") and any(
+            long_option_prefix(a, "--output", 6) or a == "--ext-diff" for a in args):
+        return ("`git {} --output` / `--ext-diff` write files or run programs, and diff/log/show "
+                "are auto-allowed as read-only. Print to stdout instead.".format(sub))
+    return None
+
+
+def problem(words):
+    """Return a refusal reason for one simple command, or None."""
+    calls = git_calls(words)
+    if calls:
+        reason = env_reason(words)
+        if reason:
+            return reason
+    for sub, args, opts in calls:
+        reason = problem_in_call(sub, args, opts)
+        if reason:
+            return reason
     return None
 
 
@@ -88,10 +132,10 @@ def main():
         event = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace"))
     except ValueError:
         return 0
-    if event.get("tool_name") not in ("Bash", "PowerShell"):
+    if not isinstance(event, dict) or event.get("tool_name") not in ("Bash", "PowerShell"):
         return 0
     command = (event.get("tool_input") or {}).get("command") or ""
-    for _op, words in split_commands(command):
+    for _op, words in all_commands(command):
         reason = problem(words)
         if reason:
             print(json.dumps({"hookSpecificOutput": {

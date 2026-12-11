@@ -82,7 +82,8 @@ def load_patterns(path):
 
 def text_for(rev_args):
     """Everything about these commits that would become public."""
-    return git("log", "--no-color", "-p",
+    # --cc: also show what a merge commit itself changed (an "evil merge" hunk), which plain -p skips.
+    return git("log", "--no-color", "-p", "--cc",
                "--format=commit %H%nauthor %an <%ae>%ncommitter %cn <%ce>%n%n%B", *rev_args)
 
 
@@ -105,7 +106,9 @@ def scan(text, patterns):
     return hits
 
 
-def ranges_from(stdin_text):
+def ranges_from(stdin_text, remote="origin"):
+    """Rev ranges to scan. A new branch is everything THIS remote doesn't have: a commit that is
+    already on another remote (a private fork) is still new to this one."""
     ranges = []
     for raw in stdin_text.splitlines():
         parts = raw.split()
@@ -115,7 +118,7 @@ def ranges_from(stdin_text):
         if local_sha == ZERO:
             continue  # deleting a remote branch sends no content
         if remote_sha == ZERO:
-            ranges.append([local_sha, "--not", "--remotes"])  # new branch: what no remote has
+            ranges.append([local_sha, "--not", "--remotes={}".format(remote)])
         else:
             ranges.append(["{}..{}".format(remote_sha, local_sha)])
     return ranges
@@ -179,7 +182,8 @@ def main():
         return report(scan(text_for(["--all"]), patterns), "all history")
     stdin_text = sys.stdin.buffer.read().decode("utf-8", "replace")
     hits = []
-    for rev_args in ranges_from(stdin_text):
+    remote = argv[0] if argv and not argv[0].startswith("-") else "origin"  # git passes the remote name first
+    for rev_args in ranges_from(stdin_text, remote):
         hits += scan(text_for(rev_args), patterns)
     return report(hits, "the commits being pushed")
 

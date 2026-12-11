@@ -121,7 +121,7 @@ def test_reminder_warns_about_an_api_key_only_when_set(tmp_path):
     "taskkill /IM python.exe /F", "taskkill //F //IM node.exe", "pkill -f server.py", "killall node",
     "Stop-Process -Name python", "Get-Process python | Stop-Process", "ps node | kill",
     "wmic process where name='python.exe' delete", "pgrep -f vite | xargs kill", "kill $(pgrep node)",
-    "cd x && pkill python",
+    "cd x && pkill python", "sudo -u root pkill node", "timeout 5 killall node", "bash -c 'pkill -f server'",
 ])
 def test_no_kill_refuses_by_name(command):
     tool = "PowerShell" if "Process" in command else "Bash"
@@ -130,7 +130,7 @@ def test_no_kill_refuses_by_name(command):
 
 @pytest.mark.parametrize("command", [
     "taskkill /PID 1234 /F", "kill 1234", "Stop-Process -Id 1234", "Get-Process -Id 1234 | Stop-Process",
-    "echo skill", "git log --grep killall-docs",
+    "echo skill", "git log --grep killall-docs", "grep killall notes.md", "git log --grep killall",
 ])
 def test_no_kill_allows_by_pid_and_innocent_words(command):
     tool = "PowerShell" if "Process" in command else "Bash"
@@ -150,6 +150,12 @@ def test_no_kill_ignores_other_tools():
     "git push origin +main", "git commit --no-verify -m x", "git commit -nm x", "git push --no-verify",
     "git -c core.hooksPath=/dev/null commit -m x", "env GIT_X=1 git push origin main --force",
     "git -C ../other stash",
+    # abbreviations git accepts, other ways to skip hooks, nested shells (security review, 2026-12-11)
+    "git commit --no-verif -m x", "git push --forc", "git push --force-w", "git push --force-with-lease=main",
+    "git --config-env=core.hooksPath=HP commit -m x",
+    "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null git commit -m x",
+    "git config core.hooksPath /dev/null", "git -c alias.p='push -f' p", "bash -c 'git push -f'",
+    'pwsh -Command "git stash"', "eval 'git stash pop'", "git diff --output=/tmp/x", "git log --ext-diff -p",
 ])
 def test_git_guard_refuses(command):
     assert decision(run_hook("git_guard.py", bash(command))) == "deny", command
@@ -158,7 +164,8 @@ def test_git_guard_refuses(command):
 @pytest.mark.parametrize("command", [
     "git stash list", "git stash show -p", "git push origin main", "git push -u origin feature",
     "git commit -m 'never use --force or git stash'", "git commit -am 'x'", "git status",
-    "git log --grep stash", "echo push -f",
+    "git log --grep stash", "echo push -f", "git config --get core.hooksPath", "git push --follow-tags",
+    "git diff --stat", "git log --oneline -5", "bash -c 'git status'",
 ])
 def test_git_guard_allows(command):
     assert decision(run_hook("git_guard.py", bash(command))) is None, command
@@ -176,6 +183,7 @@ def scrub_repo(tmp_path, with_toml=True):
 @pytest.mark.parametrize("command", [
     "git commit -m x", "scrub check; git commit -m x", "scrub check || git commit -m x",
     "git add -A && git commit -m x", "scrub docs && git commit -m x",
+    "echo scrub check && git commit -m x", "bash -c 'git commit -m x'",
 ])
 def test_scrub_gate_refuses_commit_without_a_passing_check_first(tmp_path, command):
     repo = scrub_repo(tmp_path)
@@ -186,7 +194,7 @@ def test_scrub_gate_refuses_commit_without_a_passing_check_first(tmp_path, comma
 
 @pytest.mark.parametrize("command", [
     "scrub check && git commit -m x", "scrub check && git add -A && git commit -m x",
-    "git status", "scrub check --json && git -c x=y commit -m x",
+    "git status", "scrub check --json && git -c x=y commit -m x", "uvx scrub check && git commit -m x",
 ])
 def test_scrub_gate_allows_checked_commits_and_other_commands(tmp_path, command):
     repo = scrub_repo(tmp_path)
@@ -196,9 +204,12 @@ def test_scrub_gate_allows_checked_commits_and_other_commands(tmp_path, command)
 def test_scrub_gate_powershell_if_block(tmp_path):
     repo = scrub_repo(tmp_path)
     ok = bash("scrub check; if ($?) { git commit -m x }", cwd=repo, tool="PowerShell")
-    bad = bash("scrub check; git commit -m x", cwd=repo, tool="PowerShell")
+    ok2 = bash("scrub check; if ($LASTEXITCODE -eq 0) { git commit -m x }", cwd=repo, tool="PowerShell")
     assert decision(run_hook("scrub_before_commit.py", ok)) is None
-    assert decision(run_hook("scrub_before_commit.py", bad)) == "deny"
+    assert decision(run_hook("scrub_before_commit.py", ok2)) is None
+    for bad in ("scrub check; git commit -m x", "scrub check; if ($wat) { git commit -m x }",
+                "echo $? scrub check; if ($?) { git commit -m x }"):
+        assert decision(run_hook("scrub_before_commit.py", bash(bad, cwd=repo, tool="PowerShell"))) == "deny", bad
 
 
 def test_scrub_gate_ignores_repos_without_scrub_toml(tmp_path):
@@ -211,7 +222,9 @@ def test_scrub_gate_follows_cd_and_dash_c(tmp_path):
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
     for command in ("cd {} && git commit -m x".format(repo.as_posix()),
-                    "git -C {} commit -m x".format(repo.as_posix())):
+                    "git -C {} commit -m x".format(repo.as_posix()),
+                    "git --git-dir={0}/.git --work-tree={0} commit -m x".format(repo.as_posix()),
+                    "GIT_DIR={}/.git git commit -m x".format(repo.as_posix())):
         assert decision(run_hook("scrub_before_commit.py", bash(command, cwd=elsewhere))) == "deny", command
 
 
@@ -319,6 +332,35 @@ def test_publish_keeps_and_runs_an_existing_pre_push_hook(tmp_path):
     push = git(repo, "push", "origin", "main", env=env, check=False)
     assert push.returncode == 0
     assert "refs/heads/main" in marker.read_text(encoding="utf-8")  # it got the same stdin
+
+
+def test_publish_scans_a_new_branch_even_if_another_remote_has_it(tmp_path):
+    """A commit already pushed to a private mirror is still new to the public remote."""
+    repo, env = publish_setup(tmp_path)
+    git(tmp_path, "init", "-q", "--bare", str(tmp_path / "mirror.git"))
+    git(repo, "remote", "add", "mirror", str(tmp_path / "mirror.git"))
+    git(repo, "checkout", "-q", "-b", "feature")
+    commit_line(repo, "zzplantedfakezz in a private note", "private note")
+    no_list = dict(env, PUBLISH_DENY_LIST=str(tmp_path / "missing.txt"))  # the mirror push is not scanned
+    assert git(repo, "push", "-q", "mirror", "feature", env=no_list, check=False).returncode == 0
+    push = git(repo, "push", "origin", "feature", env=env, check=False)
+    assert push.returncode != 0 and "REFUSED" in push.stderr
+
+
+def test_publish_scans_what_a_merge_commit_itself_adds(tmp_path):
+    repo, env = publish_setup(tmp_path)
+    git(repo, "push", "-q", "origin", "main", env=env)
+    git(repo, "checkout", "-q", "-b", "side")
+    (repo / "b.txt").write_text("side\n", encoding="utf-8")
+    git(repo, "add", "b.txt")
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "side")
+    git(repo, "checkout", "-q", "main")
+    git(repo, "merge", "--no-ff", "--no-commit", "side")
+    (repo / "b.txt").write_text("side\nzzplantedfakezz slipped in during the merge\n", encoding="utf-8")
+    git(repo, "add", "b.txt")
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "merge side")
+    push = git(repo, "push", "origin", "main", env=env, check=False)
+    assert push.returncode != 0 and "REFUSED" in push.stderr
 
 
 def test_publish_scan_all_finds_a_word_on_another_branch(tmp_path):

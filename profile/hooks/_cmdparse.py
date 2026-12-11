@@ -8,9 +8,17 @@ What it promises:
     git_calls(words) finds every `git <subcommand>` in one simple command, past git's global
     options such as -C and -c.
 
+    all_commands(line) does the same and also opens `bash -c "..."`-style nested commands.
+
 What it refuses:
     Nothing. A line it cannot fully parse (an unclosed quote) still gets a best-effort
     split. The guards that use it lean towards refusing when the result is unclear.
+
+The axiom the guards work under:
+    They stop MISTAKES (a habit, a copied command, a model on autopilot), not a determined
+    attacker: anything that can write a script file and run it can get past a command-line
+    reader. The real fences are elsewhere too: permissions, worktrees, which keys a session
+    can reach at all.
 
 Rulebook:
     POSIX sh quoting (single quotes literal, double quotes with backslash escapes), which is
@@ -96,8 +104,33 @@ def split_commands(line):
     return commands
 
 
+SHELLS = {"sh", "bash", "zsh", "dash", "ksh", "pwsh", "powershell", "cmd", "sh.exe", "bash.exe",
+          "pwsh.exe", "powershell.exe", "cmd.exe"}
+SHELL_COMMAND_FLAGS = {"-c", "-command", "/c", "/k", "-encodedcommand"}
+
+
+def all_commands(line, depth=0):
+    """split_commands(line), plus the commands inside `bash -c "..."`, `pwsh -Command "..."`,
+    `cmd /c "..."` and `eval "..."`, recursively (3 levels). A guard that only read the outer
+    line would miss `bash -c "git push -f"`."""
+    found = []
+    for op, words in split_commands(line):
+        found.append((op, words))
+        if depth >= 3:
+            continue
+        for i, w in enumerate(words[:-1]):
+            base = os.path.basename(w.replace("\\", "/")).lower()
+            if base == "eval" or (base in SHELLS and any(
+                    x.lower() in SHELL_COMMAND_FLAGS for x in words[i + 1:i + 3])):
+                inner = words[-1]
+                found.extend(all_commands(inner, depth + 1))
+                break
+    return found
+
+
 # git options that take a separate value, e.g. `git -C path status`
-_GIT_OPTS_WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path"}
+_GIT_OPTS_WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path",
+                        "--config-env"}
 
 
 def is_git(word):

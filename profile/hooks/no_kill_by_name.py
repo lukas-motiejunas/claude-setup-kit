@@ -29,9 +29,12 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _cmdparse import split_commands  # noqa: E402
+from _cmdparse import all_commands  # noqa: E402
 
 PATTERN_KILLERS = {"pkill", "killall", "pkill.exe", "killall.exe"}
+# Programs that only TALK about other words: `grep killall notes.md` is innocent.
+TALKERS = {"git", "grep", "egrep", "fgrep", "rg", "echo", "printf", "man", "which", "type", "apropos",
+           "findstr", "select-string", "sls", "get-help", "write-output", "write-host", "cat"}
 
 BY_NAME = [
     re.compile(r"\btaskkill\b[^|;&\n]*\s(?:/|//|-)im\b", re.IGNORECASE),
@@ -52,19 +55,23 @@ REASON = (
 
 
 def first_program(words):
-    """The program a simple command runs, past `sudo`, `env` and VAR=value prefixes."""
+    """The program a simple command runs, past `env` and VAR=value prefixes."""
     for w in words:
-        if w in ("sudo", "env") or ("=" in w and not w.startswith("-")):
+        if w == "env" or ("=" in w and not w.startswith("-")):
             continue
         return os.path.basename(w.replace("\\", "/")).lower()
     return ""
 
 
 def refuses(command):
-    # pkill / killall only count where they run as the program, not as an argument
-    # (`git log --grep killall` is innocent).
-    if any(first_program(words) in PATTERN_KILLERS for _op, words in split_commands(command)):
-        return True
+    # pkill / killall as a WORD anywhere (so `sudo -u x pkill`, `timeout 5 killall` and
+    # `bash -c "pkill x"` are caught), unless the program only talks about the word
+    # (`grep killall notes.md`). A word like `killall-docs` is a different word.
+    for _op, words in all_commands(command):
+        if first_program(words) in TALKERS:
+            continue
+        if any(os.path.basename(w.replace("\\", "/")).lower() in PATTERN_KILLERS for w in words):
+            return True
     return any(rx.search(command) for rx in BY_NAME)
 
 

@@ -35,7 +35,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _cmdparse import git_calls, split_commands  # noqa: E402
+from _cmdparse import all_commands, git_calls  # noqa: E402
 
 CD_WORDS = {"cd", "pushd", "set-location", "sl", "chdir"}
 
@@ -51,23 +51,37 @@ def repo_root(start):
         d = parent
 
 
+def program_words(words):
+    """The words from the program on: `env`, VAR=value, `uvx` and `uv tool run` are skipped."""
+    i = 0
+    while i < len(words) and (words[i] == "env" or ("=" in words[i] and not words[i].startswith("-"))):
+        i += 1
+    rest = [w for w in words[i:]]
+    if rest[:1] and os.path.basename(rest[0].replace("\\", "/")).lower() in ("uvx", "uvx.exe"):
+        rest = rest[1:]
+    elif [w.lower() for w in rest[:3]] == ["uv", "tool", "run"]:
+        rest = rest[3:]
+    return rest
+
+
 def is_scrub_check(words):
-    for i, w in enumerate(words[:-1]):
-        base = os.path.basename(w.replace("\\", "/")).lower()
-        if base in ("scrub", "scrub.exe") and words[i + 1].lower() == "check":
-            return True
-    return False
+    """True only when scrub IS the program and `check` its subcommand (`echo scrub check` is not)."""
+    rest = program_words(words)
+    return len(rest) >= 2 and os.path.basename(rest[0].replace("\\", "/")).lower() in ("scrub", "scrub.exe") \
+        and rest[1].lower() == "check"
 
 
 def guarded_powershell(words):
-    """`if ($?) { git commit ... }` or `if ($LASTEXITCODE -eq 0) { ... }`."""
-    text = " ".join(words).lower()
-    return bool(words) and words[0].lower() == "if" and ("$?" in text or "$lastexitcode" in text)
+    """Exactly `if ($?) { ... }` or `if ($LASTEXITCODE -eq 0) { ... }`."""
+    low = [w.lower() for w in words]
+    if low[:3] == ["if", "($?)", "{"]:
+        return True
+    return low[:5] == ["if", "($lastexitcode", "-eq", "0)", "{"]
 
 
 def check(command, cwd, tool):
     """Return a refusal reason, or None."""
-    commands = split_commands(command)
+    commands = all_commands(command)
     where = cwd
     for idx, (_op, words) in enumerate(commands):
         if words and words[0].lower() in CD_WORDS and len(words) > 1:
@@ -77,9 +91,18 @@ def check(command, cwd, tool):
             if sub != "commit":
                 continue
             target = where
+            for word in words:  # GIT_DIR=... / GIT_WORK_TREE=... prefixes
+                if word.startswith("GIT_WORK_TREE="):
+                    target = os.path.join(where, word.split("=", 1)[1])
+                elif word.startswith("GIT_DIR="):
+                    target = os.path.dirname(os.path.join(where, word.split("=", 1)[1]).rstrip("/\\"))
             for key, value in opts:
                 if key == "-C":
                     target = os.path.join(target, value)
+                elif key == "--work-tree":
+                    target = os.path.join(where, value)
+                elif key == "--git-dir":
+                    target = os.path.dirname(os.path.join(where, value).rstrip("/\\"))
             root = repo_root(target)
             if not root or not os.path.isfile(os.path.join(root, "scrub.toml")):
                 continue
