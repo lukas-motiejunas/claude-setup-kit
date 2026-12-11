@@ -78,7 +78,7 @@ def notes_path(cwd, argv):
     if exact:
         return exact
     name = repo_name(cwd) or os.path.basename(os.path.abspath(cwd))
-    return os.path.join(notes_dir(argv), name + ".md")
+    return os.path.normpath(os.path.join(notes_dir(argv), name + ".md"))
 
 
 def main():

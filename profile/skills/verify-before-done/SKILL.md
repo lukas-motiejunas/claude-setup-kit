@@ -42,11 +42,13 @@ helper beside this file:
 
     uv run <config dir>/skills/verify-before-done/shot.py <url> --out <dir> --sizes 1280x900 390x844
 
-- **The 492 px clamp.** Headless Edge (and Chrome) will not lay a page out narrower than about
-  492-500 px: `--window-size=390,844` silently gives a 492-px layout cropped to 390 (measured:
-  `innerWidth=492`). So for widths under 500, `shot.py` loads the page inside an `<iframe>` of
-  the exact width on a bigger window, then crops. Media queries inside the iframe see the
-  iframe's width, so the narrow layout is the real one.
+- **Exact widths need the iframe.** Headless Edge (and Chrome) will not lay a page out
+  narrower than about 492 px: `--window-size=390,844` silently gives a 492-px layout cropped
+  to 390. And even a 1280-px window laid the page out at **1256** px. Both were measured on
+  2026-12-11 (`innerWidth` printed on the page; pictures in the kit's `docs/proof/`). So
+  `shot.py` always loads the page inside an `<iframe>` of the exact size on a bigger window,
+  then crops. Media queries inside the iframe see the iframe's width, so the layout is the
+  real one. `--no-frame` shoots directly, if you ever need to.
 - Edge can return before the PNG is written, or skip a shot: `shot.py` waits for the file and
   retries with a fresh profile folder. A page that fetches data needs a longer
   `--budget-ms` (15000 painted a page with chained fetches; 90000 was once needed for a
