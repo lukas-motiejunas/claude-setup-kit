@@ -1,0 +1,41 @@
+# Worker kit settings. Copy this file to bin/kit.toml (git-ignored) and edit that copy.
+# Relative paths are relative to THIS file's folder; "~" means your home folder.
+# Unknown sections or keys are an error on purpose: a typo must not silently fall back.
+
+[paths]
+# Where briefs live: <name>.md (you write it) and <name>.session (run_worker writes the id).
+# Keep briefs OUTSIDE the repos the workers work in: they hold your words, not the repo's.
+briefs_dir = "~/worker-kit/briefs"
+# Where each run's stream goes: <name>.jsonl (stdout, stream-json) and <name>.err (stderr).
+logs_dir = "~/worker-kit/logs"
+
+[claude]
+# The program to run, as a list. Tests point this at a fake.
+command = ["claude"]
+# Session display name = name_prefix + worker name (shown in /resume and the terminal title).
+name_prefix = "w-"
+# "" = Claude Code's default model. Or an alias ("opus", "sonnet", "haiku", "fable") or a full id.
+model = ""
+# A headless worker cannot answer permission prompts: anything that would prompt is denied.
+# acceptEdits lets it edit files in its worktree; commands outside the allow rules are denied.
+# ASSUMED default, the careful one. The author runs workers with
+#   permission_args = ["--dangerously-skip-permissions"]
+# which rests on everything around it: written fences in the brief, hooks that refuse,
+# worktrees, no keys to anything important. Don't copy that on day one.
+permission_args = ["--permission-mode", "acceptEdits"]
+# A spending cap per run in USD, passed as --max-budget-usd. 0 = no cap.
+max_budget_usd = 0
+# Anything else to pass to every run, e.g. ["--effort", "high"].
+extra_args = []
+
+[ledger]
+output = "~/worker-kit/cost-ledger.md"
+title = "Cost ledger (measured from each worker's own `claude -p` result line)"
+# Lines added under the table. Say what the table does NOT count.
+notes = [
+  "Not in this table: the interactive orchestrator session (no per-task meter).",
+]
+
+[ledger.tasks]
+# worker name = what it did. Leave empty to list every <name>.jsonl in logs_dir.
+# example-lane = "the example task"
