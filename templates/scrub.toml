@@ -1,0 +1,155 @@
+# ============================================================================================
+# Per-repo scrub.toml. Made by `scrub init` (scrub 0.1.0); the setup kit only added this header.
+# Get one into a repo with `scrub init` (it never overwrites), then `scrub hook install` once
+# per clone, then `scrub git --apply` to untrack personal state. Commit scrub.toml first.
+#
+# THE TRAILER CHOICE: remove_trailers and remove_lines below. Decide it per repo, on purpose:
+#
+#   A) Strip AI attribution (the default below). The commit-msg hook removes the
+#      "Co-Authored-By: Claude ..." trailer and the "Generated with Claude Code" badge line.
+#      Choose A when the repo is yours, or when the place the code goes asks for commits that
+#      carry only the human author.
+#   B) Keep AI attribution. Set  remove_trailers = []  and  remove_lines = [], and in your
+#      Claude Code settings remove "attribution" (or put your own text in it). Choose B when
+#      an employer, a client or an open-source project's contribution policy asks you to
+#      disclose AI assistance. If a policy requires disclosure, B is the only honest option.
+#
+#   Either way: human co-authors are never removed (a Co-authored-by line goes only when it
+#   matches a pattern here), and Signed-off-by is never removed.
+#   Layering: the setup kit's profile sets "attribution": {"commit": "", "pr": ""}, so Claude
+#   Code adds no trailer in the first place; scrub is the second layer and also cleans
+#   history (`scrub git --history`) and PR bodies (`scrub text -`).
+# ============================================================================================
+
+# scrub.toml: what this project removes before sharing. Each owner decides per project.
+# Every command is a dry run until you add --apply. Docs: README.md of scrub.
+version = 1
+
+# Trailer lines to remove from commit and tag messages. Matched ONLY in the trailer block
+# (the last paragraph, when every line is `Token: value`), so prose in the body is never
+# touched. Globs: `*` and `?` only; `[` is literal. The token is case-insensitive.
+# Protected in code: Signed-off-by is never removed, and a Co-authored-by line is removed
+# only when it matches one of these patterns (human co-authors stay).
+remove_trailers = [
+    "Co-Authored-By: Claude*",
+    "Co-authored-by: *noreply@anthropic.com*",
+]
+
+# Whole lines to remove anywhere in a message except the subject line.
+# Same glob rules as above. The badge line Claude Code adds is the default.
+remove_lines = [
+    "*Generated with [Claude Code]*",
+    "*Generated with Claude Code*",
+]
+
+# Personal and tool state. gitignore pattern rules (a trailing / means a directory).
+# `scrub git` untracks these and adds them to .gitignore; the files stay on disk.
+# `scrub git --history` removes them from every commit.
+# Protected in code: LICENSE, LICENCE, COPYING, NOTICE, AUTHORS, CREDITS files are never
+# removed; a pattern that matches one is an error.
+remove_paths = [
+    ".claude/settings.local.json",
+    ".claude/**/*.local.*",
+    "CLAUDE.local.md",
+    ".superpowers/",
+    ".remember/",
+]
+
+# true adds `.claude/` and `CLAUDE.md` to remove_paths. keep_paths still wins, so empty
+# keep_paths too if the shared .claude/settings.json and hooks should go as well.
+remove_whole_claude_dir = false
+
+# Never removed, even when a remove_paths pattern matches (shared team config).
+keep_paths = [
+    ".claude/settings.json",
+    ".claude/hooks/",
+]
+
+# commit-msg hook mode (after `scrub hook install`): off | warn | strip | block.
+hook = "strip"
+
+# Where `scrub git --history --apply` writes its git bundle BEFORE rewriting.
+# Keep it outside the repo: an in-repo backup branch gets rewritten too.
+backup_dir = "~/.scrub/backups"
+
+# `scrub docs`: boilerplate lines to delete from the `include` files (gitignore patterns).
+# patterns: whole-line globs (`*` and `?` only, `[` is literal) or `re:<regex>` (searched).
+# Protected in code: a line with Copyright, SPDX, Licensed under, the copyright sign or
+# Signed-off-by is never deleted; a file where a pattern would delete one is skipped.
+# hook: the pre-commit hook for everything but bidi/tag characters (those always block):
+# warn | strip (fix the staged files and re-stage them) | block.
+[docs]
+include = [
+    "**/*.md",
+    ".github/**/*.md",
+    "**/*.txt",
+]
+patterns = [
+    "*Generated with [Claude Code]*",
+    "*Generated with Claude Code*",
+]
+hook = "strip"
+
+# The hidden-character engine. Runs on EVERY tracked text file (code, configs, docs, licence
+# files too: removing an invisible character never changes what a licence says).
+# mode: off | report | safe. Bidi controls and stray tag characters are always reported
+# (Trojan Source), even with mode = "off", and the hooks always refuse them.
+# nbsp: report | normalise | keep. NBSP before € is correct Lithuanian/French typography,
+# so the default only reports it. In code, outside string literals, safe mode normalises it.
+# spaces: report | normalise | keep, for the narrow/figure/thin/en/em spaces.
+# bom_at_start: remove | report | keep (PowerShell scripts always keep theirs).
+# skip: generated, vendored and lock files (gitignore patterns).
+[chars]
+mode = "safe"
+nbsp = "report"
+spaces = "normalise"
+bom_at_start = "remove"
+skip = [
+    "vendor/",
+    "third_party/",
+    "node_modules/",
+    "*.min.*",
+    "*.lock",
+    "uv.lock",
+    "package-lock.json",
+]
+
+[media]
+# `scrub media [paths]` strips photo/video metadata. Images: pure Python, pixels untouched.
+# Video/audio: ffmpeg stream copy (found on PATH, else in WSL), streams verified unchanged.
+# Matched against paths relative to the repo root, case-insensitively; {a,b} alternatives.
+include = ["**/*.{jpg,jpeg,png,webp,gif,mp4,mov,m4a,mkv,webm,mp3}"]
+# privacy: drop EXIF/XMP/IPTC/comments, keep the ICC profile and the orientation.
+# full: also drop the ICC profile.
+mode = "privacy"
+# pre-commit hook for staged media (privacy mode): off | warn | strip | block.
+hook = "strip"
+# C2PA manifests and IPTC DigitalSourceType are kept. "strip" drops them in full mode only
+# and needs provenance_reason, which every report prints.
+provenance = "keep"
+# provenance_reason = "profile openly labelled as AI"
+# pixel: off | reencode | wmr. Only `scrub media` reads it (never check or the hooks).
+# off: the pixels are never touched. reencode: see [reencode]. wmr: see [wmr] (needs a reason).
+pixel = "off"
+
+# Read only when [media] pixel = "reencode": decode, optional resize and noise, save again.
+# quality: 1..100 for JPEG and WebP (PNG is always lossless). max_side: 0 keeps the size,
+# otherwise the longest side in pixels (16 or more). noise: Gaussian sigma 0..25 (0 = none).
+[reencode]
+quality = 90
+max_side = 0
+noise = 0
+
+# Read only when [media] pixel = "wmr" (needs the extra for "visible" with raiw:
+# `uv tool install "scrub[wmr]"`). backends, run in this order when listed:
+#   visible   - a known visible AI mark, by remove-ai-watermarks (visible_engine = "raiw")
+#               or by gwr (visible_engine = "gwr", a pinned binary scrub downloads on first use)
+#   invisible - SynthID: lossy SDXL regeneration by gwr; needs about 7.3 GB of models, which
+#               are fetched ONLY with allow_model_download = true (else it fails closed)
+#   metadata  - AI/C2PA metadata, by the vendored watermarks-remover (stdlib, no download)
+# reason is REQUIRED with pixel = "wmr" and printed in every report.
+[wmr]
+backends = ["metadata", "visible"]
+visible_engine = "raiw"
+allow_model_download = false
+reason = ""
