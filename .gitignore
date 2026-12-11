@@ -1,0 +1,15 @@
+# scrub: personal/tool state, untracked by `scrub git` (files stay on disk)
+.claude/settings.local.json
+.claude/**/*.local.*
+CLAUDE.local.md
+.superpowers/
+.remember/
+
+# Python and test state
+__pycache__/
+.venv/
+.pytest_cache/
+
+# Worker kit: run output and the per-PC config (kit.toml.example is the tracked template)
+worker-logs/
+bin/kit.toml
