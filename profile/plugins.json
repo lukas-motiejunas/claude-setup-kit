@@ -1,0 +1,17 @@
+{
+  "_comment": "Read by install.py --plugins. 'default': false entries are documented in plugins.md and not installed automatically. Ids are plugin@marketplace.",
+  "marketplaces": [
+    { "source": "anthropics/claude-plugins-official", "name": "claude-plugins-official" }
+  ],
+  "plugins": [
+    { "id": "superpowers@claude-plugins-official", "default": true },
+    { "id": "context7@claude-plugins-official", "default": true },
+    { "id": "frontend-design@claude-plugins-official", "default": true },
+    { "id": "security-guidance@claude-plugins-official", "default": true },
+    { "id": "claude-md-management@claude-plugins-official", "default": false },
+    { "id": "typescript-lsp@claude-plugins-official", "default": false },
+    { "id": "code-simplifier@claude-plugins-official", "default": false },
+    { "id": "skill-creator@claude-plugins-official", "default": false },
+    { "id": "paysera-checkout@paysera-skills", "default": false, "marketplace_source": "paysera/skills" }
+  ]
+}

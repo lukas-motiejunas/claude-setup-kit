@@ -1,0 +1,94 @@
+{
+  "permissions": {
+    "defaultMode": "default",
+    "allow": [
+      "Bash(git status)",
+      "Bash(git status *)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(git show *)",
+      "Bash(git branch --show-current)",
+      "Bash(scrub check)",
+      "Bash(scrub check *)"
+    ],
+    "ask": [
+      "Bash(git reset --hard *)",
+      "Bash(git clean *)"
+    ],
+    "deny": [
+      "Bash(git stash)",
+      "Bash(git stash *)",
+      "Bash(git push --force *)",
+      "Bash(git push -f *)",
+      "Bash(git push --force-with-lease *)",
+      "Bash(git commit --no-verify *)",
+      "Bash(git push --no-verify *)",
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Read(~/.ssh/**)"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"{{PYTHON}}\" \"{{CONFIG_DIR}}/hooks/session_start_reminder.py\" --notes-dir \"{{CONFIG_DIR}}/notes\"",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"{{PYTHON}}\" \"{{CONFIG_DIR}}/hooks/question_gate.py\"",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"{{PYTHON}}\" \"{{CONFIG_DIR}}/hooks/no_kill_by_name.py\"",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "\"{{PYTHON}}\" \"{{CONFIG_DIR}}/hooks/git_guard.py\"",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "\"{{PYTHON}}\" \"{{CONFIG_DIR}}/hooks/scrub_before_commit.py\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "statusLine": {
+    "type": "command",
+    "command": "\"{{PYTHON}}\" \"{{CONFIG_DIR}}/hooks/statusline.py\"",
+    "padding": 0
+  },
+  "attribution": {
+    "commit": "",
+    "pr": ""
+  },
+  "cleanupPeriodDays": 3650,
+  "autoMemoryEnabled": true,
+  "showTurnDuration": true,
+  "modelSettings": {
+    "claude-opus-5-5": { "autoCompactWindow": 1000000 },
+    "claude-fable-5-2": { "autoCompactWindow": 1000000 },
+    "claude-sonnet-5-5": { "autoCompactWindow": 1000000 },
+    "claude-haiku-5-5": { "autoCompactWindow": 1000000 }
+  }
+}
