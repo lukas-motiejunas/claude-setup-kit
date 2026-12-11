@@ -50,9 +50,9 @@ def render(cfg, table):
         if cost is None:
             lines.append(f"| {name} | {what} | no result line | | |")
         else:
-            lines.append(f"| {name} | {what} | {cost:.2f} | {turns} | {minutes} |")
+            lines.append(f"| {name} | {what} | {kitconfig.money(cost)} | {turns} | {minutes} |")
     measured = [r for r in table if r[2] is not None]
-    lines.append(f"| **total** | | **{sum(r[2] for r in measured):.2f}** | **{sum(r[3] for r in measured)}** "
+    lines.append(f"| **total** | | **{kitconfig.money(sum(r[2] for r in measured))}** | **{sum(r[3] for r in measured)}** "
                  f"| **{sum(r[4] for r in measured):.0f}** |")
     if cfg.ledger_notes:
         lines.append("")

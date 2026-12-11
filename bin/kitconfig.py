@@ -117,3 +117,9 @@ def results(log_path):
             if isinstance(d, dict) and d.get("type") == "result":
                 out.append(d)
     return out
+
+
+def money(usd):
+    """USD for people: 2 decimals, but 4 below one cent, so a tiny measured cost never reads 0.00."""
+    usd = usd or 0
+    return f"{usd:.2f}" if usd == 0 or abs(usd) >= 0.01 else f"{usd:.4f}"

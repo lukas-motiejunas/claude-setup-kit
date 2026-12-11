@@ -129,6 +129,12 @@ def test_make_ledger_without_tasks_lists_every_log(tmp_path):
     assert not (tmp_path / "ledger.md").exists()
 
 
+def test_a_tiny_measured_cost_never_prints_as_zero():
+    sys.path.insert(0, str(BIN))
+    import kitconfig
+    assert kitconfig.money(0.00216) == "0.0022" and kitconfig.money(1.754) == "1.75" and kitconfig.money(0) == "0.00"
+
+
 def test_kitconfig_refuses_unknown_keys(tmp_path):
     cfg = tmp_path / "kit.toml"
     cfg.write_text('[claude]\npermision_args = ["--x"]\n', encoding="utf-8")

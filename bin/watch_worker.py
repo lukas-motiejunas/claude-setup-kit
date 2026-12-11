@@ -49,7 +49,7 @@ def describe(event):
     elif kind == "result":
         cost = event.get("total_cost_usd") or 0
         minutes = (event.get("duration_ms") or 0) / 60000
-        out.append(f"=== DONE  cost ${cost:.2f}  turns {event.get('num_turns')}  {minutes:.1f} min  "
+        out.append(f"=== DONE  cost ${kitconfig.money(cost)}  turns {event.get('num_turns')}  {minutes:.1f} min  "
                    f"is_error={event.get('is_error')} ===")
     return out
 
